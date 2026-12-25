@@ -62,6 +62,22 @@ def is_registered(cli):
     return r.returncode == 0
 
 
+def wait_for_status(cli, expected, timeout=15):
+    target = "Status update: %s" % expected
+    deadline = time.time() + timeout
+    while True:
+        r = subprocess.run(
+            [cli, "status"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        out = (r.stdout or "").strip()
+        if r.returncode == 0 and target in out:
+            return True, out
+        if time.time() >= deadline:
+            return False, out
+        time.sleep(2)
+
+
 def main():
     cli = find_cli()
     if not cli:
@@ -85,12 +101,20 @@ def main():
             return 1
         time.sleep(2)
 
-    run_cli(cli, "connect")
-    time.sleep(3)
+    r = run_cli(cli, "connect")
+    if r.returncode != 0:
+        print("连接命令执行失败（退出码 %d），无法确认 WARP 已启用。" % r.returncode)
+        return 1
+
+    ok, out = wait_for_status(cli, "Connected")
     print("-" * 40)
-    run_cli(cli, "status")
+    if out:
+        print(out)
     print("-" * 40)
-    print("已请求启用。提示：启用后延迟可能升高；关闭请运行 关闭.py。")
+    if not ok:
+        print("连接未确认成功：等待 15 秒后状态仍不是 Connected，请重试或检查网络。")
+        return 1
+    print("已连接。提示：启用后延迟可能升高；关闭请运行 关闭.py。")
     return 0
 
 

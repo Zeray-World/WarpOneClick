@@ -47,6 +47,22 @@ def run_cli(cli, *args):
     return r
 
 
+def wait_for_status(cli, expected, timeout=15):
+    target = "Status update: %s" % expected
+    deadline = time.time() + timeout
+    while True:
+        r = subprocess.run(
+            [cli, "status"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        out = (r.stdout or "").strip()
+        if r.returncode == 0 and target in out:
+            return True, out
+        if time.time() >= deadline:
+            return False, out
+        time.sleep(2)
+
+
 def main():
     cli = find_cli()
     if not cli:
@@ -54,11 +70,19 @@ def main():
         return 0
 
     print("WARP 客户端:", cli)
-    run_cli(cli, "disconnect")
-    time.sleep(2)
+    r = run_cli(cli, "disconnect")
+    if r.returncode != 0:
+        print("断开命令执行失败（退出码 %d），WARP 可能仍处于连接状态。" % r.returncode)
+        return 1
+
+    ok, out = wait_for_status(cli, "Disconnected")
     print("-" * 40)
-    run_cli(cli, "status")
+    if out:
+        print(out)
     print("-" * 40)
+    if not ok:
+        print("断开未确认成功：等待 15 秒后状态仍不是 Disconnected，请重试或检查 WARP 服务。")
+        return 1
     print("已断开。当前 DNS 不再走 127.0.2.2，直连速度恢复正常。")
     return 0
 

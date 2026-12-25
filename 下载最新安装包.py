@@ -83,7 +83,14 @@ def main():
     sys.stdout.write("\r" + " " * 70 + "\r")
 
     if total and done != total:
-        print("警告: 实际下载 %d 字节，与 Content-Length %d 不一致" % (done, total))
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        raise RuntimeError(
+            "下载不完整：实际下载 %d 字节，与 Content-Length %d 不一致，"
+            "已丢弃临时文件，未覆盖目标安装包" % (done, total)
+        )
     os.replace(part, target)
     print("下载完成: %s (%s)" % (target, human(os.path.getsize(target))))
     time.sleep(0.3)
